@@ -3,21 +3,20 @@
 Python 3.14
 
 ## Setup
-### Windows
+#### Windows
 ```
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 ```
-```
-pip install -r requirements.txt
-uvicorn server:app --reload
-```
 
-### MacOS / Linux
+#### MacOS / Linux
 ```
 python3 -m venv venv
 source venv/bin/activate
 ```
+
+---
+
 ```
 pip install -r requirements.txt
 uvicorn server:app --reload
