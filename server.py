@@ -1,0 +1,114 @@
+import random
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+from typing import Dict
+
+PORT = 25565
+CODE_LEN = 6
+SESSION_TTL = 1
+CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+class HostRequest(BaseModel):
+    ip_address: str = Field(...)
+    port: int = Field(PORT)
+
+class SessionInfo(BaseModel):
+    ip_address: str
+    port: int
+    created_at: datetime
+
+class HostResponse(BaseModel):
+    code: str
+
+class JoinResponse(BaseModel):
+    ip_address: str
+    port: int
+
+sessions: Dict[str, SessionInfo] = {}
+
+
+def generate_code() -> str:
+    while True:
+        code = "".join(random.choices(CHARS, k=CODE_LEN))
+        if code not in sessions:
+            return code
+
+
+async def cleanup_expired_sessions():
+    while True:
+        now = datetime.now()
+        expired_codes = []
+
+        for code, info in sessions.items():
+            if now - info.created_at > timedelta(minutes=SESSION_TTL):
+                expired_codes.append(code)
+        for code in expired_codes:
+            sessions.pop(code)
+            print(f"\t\t[Cleanup] Session {code} expired")
+
+        await asyncio.sleep(1)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    cleanup_task = asyncio.create_task(cleanup_expired_sessions())
+    yield
+    cleanup_task.cancel()
+
+
+app = FastAPI(title="Godot Relay Api", lifespan=lifespan)
+
+
+@app.post("/host", response_model=HostResponse)
+async def host_game(request: HostRequest):
+    old_code = None
+    for code, info in sessions.items():
+        if info.ip_address == request.ip_address and info.port == request.port:
+            old_code = code
+            break
+    if old_code:
+        sessions.pop(old_code)
+
+    code = generate_code()
+
+    sessions[code] = SessionInfo(
+        ip_address=request.ip_address,
+        port=request.port,
+        created_at=datetime.now(),
+    )
+
+    if old_code:
+        print(f"\t\t[Rehost] Replaced old session {old_code} -> {code}")
+    else:
+        print(f"\t\t[Host] Created session {code} for {request.ip_address}")
+    return HostResponse(code=code)
+
+@app.get("/join/{code}", response_model=JoinResponse)
+async def join_game(code: str):
+    code = code.upper()
+
+    if code not in sessions:
+        raise HTTPException(status_code=404)
+
+    s = sessions[code]
+    print(f"\t\t[Join] {code}")
+    return JoinResponse(ip_address=s.ip_address, port=s.port)
+
+
+@app.delete("/close/{code}")
+async def close_game(code: str):
+    code = code.upper()
+    if code not in sessions:
+        raise HTTPException(status_code=404)
+    sessions.pop(code)
+    print(f"\t\t[Close session] {code}")
+    return {"msg": "OK"}
+
+
+@app.get("/debug/sessions")
+async def get_all_sessions():
+    return sessions
+
