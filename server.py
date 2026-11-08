@@ -2,7 +2,7 @@ import random
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 from typing import Dict
 
@@ -12,7 +12,6 @@ SESSION_TTL = 1
 CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 class HostRequest(BaseModel):
-    ip_address: str = Field(...)
     port: int = Field(PORT)
 
 class SessionInfo(BaseModel):
@@ -63,10 +62,12 @@ app = FastAPI(title="Godot Relay Api", lifespan=lifespan)
 
 
 @app.post("/host", response_model=HostResponse)
-async def host_game(request: HostRequest):
+async def host_game(body: HostRequest, request: Request):
+    client_ip = request.client.host
+
     old_code = None
     for code, info in sessions.items():
-        if info.ip_address == request.ip_address and info.port == request.port:
+        if info.ip_address == client_ip and info.port == body.port:
             old_code = code
             break
     if old_code:
@@ -75,15 +76,15 @@ async def host_game(request: HostRequest):
     code = generate_code()
 
     sessions[code] = SessionInfo(
-        ip_address=request.ip_address,
-        port=request.port,
+        ip_address=client_ip,
+        port=body.port,
         created_at=datetime.now(),
     )
 
     if old_code:
         print(f"\t\t[Rehost] Replaced old session {old_code} -> {code}")
     else:
-        print(f"\t\t[Host] Created session {code} for {request.ip_address}")
+        print(f"\t\t[Host] Created session {code} for {client_ip}:{body.port}")
     return HostResponse(code=code)
 
 @app.get("/join/{code}", response_model=JoinResponse)
