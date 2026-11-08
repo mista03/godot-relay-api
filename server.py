@@ -18,6 +18,7 @@ class SessionInfo(BaseModel):
     ip_address: str
     port: int
     created_at: datetime
+    is_full: bool = False
 
 class HostResponse(BaseModel):
     code: str
@@ -95,6 +96,12 @@ async def join_game(code: str):
         raise HTTPException(status_code=404)
 
     s = sessions[code]
+
+    if s.is_full:
+        print(f"\t\t[Failed join] {code} is full")
+        raise HTTPException(status_code=403)
+
+    s.is_full = True
     print(f"\t\t[Join] {code}")
     return JoinResponse(ip_address=s.ip_address, port=s.port)
 
@@ -106,6 +113,15 @@ async def close_game(code: str):
         raise HTTPException(status_code=404)
     sessions.pop(code)
     print(f"\t\t[Close session] {code}")
+    return {"msg": "OK"}
+
+
+@app.post("/leave/{code}")
+async def close_game(code: str):
+    code = code.upper()
+    if code in sessions:
+        sessions[code].is_full = False
+        print(f"\t\t[Leave] {code}")
     return {"msg": "OK"}
 
 
