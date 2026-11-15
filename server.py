@@ -18,6 +18,7 @@ class SessionInfo(BaseModel):
     ip_address: str
     port: int
     created_at: datetime
+    last_seen: datetime
     is_full: bool = False
 
 class HostResponse(BaseModel):
@@ -43,7 +44,7 @@ async def cleanup_expired_sessions():
         expired_codes = []
 
         for code, info in sessions.items():
-            if now - info.created_at > timedelta(minutes=SESSION_TTL):
+            if now - info.last_seen > timedelta(minutes=SESSION_TTL):
                 expired_codes.append(code)
         for code in expired_codes:
             sessions.pop(code)
@@ -80,6 +81,7 @@ async def host_game(body: HostRequest, request: Request):
         ip_address=client_ip,
         port=body.port,
         created_at=datetime.now(),
+        last_seen=datetime.now(),
     )
 
     if old_code:
@@ -122,6 +124,15 @@ async def close_game(code: str):
     if code in sessions:
         sessions[code].is_full = False
         print(f"\t\t[Leave] {code}")
+    return {"msg": "OK"}
+
+
+@app.post("/heartbeat/{code}")
+async def heartbeat(code: str):
+    code = code.upper()
+    if code not in sessions:
+        raise HTTPException(status_code=404)
+    sessions[code].last_seen = datetime.now()
     return {"msg": "OK"}
 
 
