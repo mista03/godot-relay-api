@@ -9,6 +9,11 @@ python -m venv venv
 .\venv\Scripts\Activate.ps1
 ```
 
+##### Enabling scripts on Windows
+```
+Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
+```
+
 #### MacOS / Linux
 ```
 python3 -m venv venv
